@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Vigenère & Kasiski Explorer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description"
+    content="Encrypt and decrypt text with the Vigenère cipher, then break it with Kasiski analysis." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
+  <style>
+    /* ─── Design Tokens ──────────────────────────────────────────── */
+    :root {
+      --bg: #050b18;
+      --surface: #0a1628;
+      --surface-2: #0f1e35;
+      --surface-3: #152540;
+      --border: rgba(255, 255, 255, 0.07);
+      --border-bright: rgba(255, 255, 255, 0.14);
+      --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.15);
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --purple: #818cf8;
+      --purple-dim: rgba(129, 140, 248, 0.15);
+      --green: #34d399;
+      --green-dim: rgba(52, 211, 153, 0.15);
+      --danger: #f87171;
+      --danger-dim: rgba(248, 113, 113, 0.15);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 24px;
+      --font: 'Inter', system-ui, sans-serif;
+      --mono: 'JetBrains Mono', 'Courier New', monospace;
+      --shadow-glow: 0 0 60px rgba(56, 189, 248, 0.06);
+      --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ─── Reset ──────────────────────────────────────────────────── */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ─── Body & Background ──────────────────────────────────────── */
+    body {
+      min-height: 100vh;
+      font-family: var(--font);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 20% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 100%, rgba(129, 140, 248, 0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 50% at 50% 50%, rgba(10, 20, 40, 0.95) 0%, transparent 100%);
+      color: var(--text-primary);
+      padding: 40px 20px 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ─── Site Header ────────────────────────────────────────────── */
+    .site-header {
+      width: 100%;
+      max-width: 1280px;
+      margin-bottom: 40px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .site-brand {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .brand-eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .brand-eyebrow-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+      animation: pulse 2.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.55;
+        transform: scale(0.85);
+      }
+    }
+
+    .brand-title {
+      font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .brand-title span {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--purple) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .brand-subtitle {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      font-weight: 400;
+      max-width: 460px;
+      line-height: 1.6;
+    }
+
+    .brand-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: 1px solid var(--border-bright);
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    .chip.accent {
+      border-color: rgba(56, 189, 248, 0.3);
+      color: #7dd3fc;
+      background: var(--accent-dim);
+    }
+
+    .chip.purple {
+      border-color: rgba(129, 140, 248, 0.3);
+      color: #a5b4fc;
+      background: var(--purple-dim);
+    }
+
+    /* ─── Header Right (Lang + Help) ─────────────────────────────── */
+    .header-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font);
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      padding: 5px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: var(--transition);
+      text-transform: uppercase;
+    }
+
+    .lang-btn.active {
+      background: var(--surface-3);
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+
+    .lang-btn:hover:not(.active) {
+      color: var(--text-secondary);
+    }
+
+    .hint-box {
+      max-width: 300px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    /* ─── Two-Column Layout ──────────────────────────────────────── */
+    .workspace {
+      width: 100%;
+      max-width: 1280px;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .site-header {
+        flex-direction: column;
+      }
+
+      .header-right {
+        align-items: flex-start;
+      }
+
+      .hint-box {
+        max-width: 100%;
+      }
+
+      body {
+        padding: 24px 16px 48px;
+      }
+    }
+
+    /* ─── Cards ──────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      transition: border-color var(--transition), box-shadow var(--transition);
+    }
+
+    .card:hover {
+      border-color: var(--border-bright);
+      box-shadow: var(--shadow-glow);
+    }
+
+    .card-header {
+      padding: 24px 28px 20px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 100%);
+    }
+
+    .card-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .step-number {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .step-label-text {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .card-title {
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .card-desc {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .card-body {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ─── Form Fields ────────────────────────────────────────────── */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .field-label-text {
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .field-hint {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    textarea,
+    input[type="text"] {
+      width: 100%;
+      font-family: var(--font);
+      font-size: 0.9rem;
+      color: var(--text-primary);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      outline: none;
+      resize: vertical;
+      min-height: 80px;
+      line-height: 1.6;
+      transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
+    }
+
+    input[type="text"] {
+      min-height: auto;
+      resize: none;
+    }
+
+    textarea::placeholder,
+    input::placeholder {
+      color: var(--text-muted);
+    }
+
+    textarea:focus,
+    input[type="text"]:focus {
+      border-color: rgba(56, 189, 248, 0.5);
+      background: var(--surface-3);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1);
+    }
+
+    textarea.mono,
+    .output-area {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      letter-spacing: 0.02em;
+    }
+
+    /* ─── Buttons ────────────────────────────────────────────────── */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 9px 18px;
+      font-family: var(--font);
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--transition), border-color var(--transition),
+        box-shadow var(--transition), transform var(--transition), color var(--transition);
+    }
+
+    button svg {
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(14, 165, 233, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 28px rgba(14, 165, 233, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-bright);
+      color: var(--text-primary);
+      background: var(--surface-3);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border-color: var(--border);
+      padding: 7px 14px;
+      font-size: 0.76rem;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-secondary);
+      border-color: var(--border-bright);
+      background: var(--surface);
+    }
+
+    .btn-sm {
+      padding: 7px 14px;
+      font-size: 0.76rem;
+    }
+
+    /* ─── Output / Ciphertext Block ──────────────────────────────── */
+    .output-area {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      min-height: 80px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-primary);
+    }
+
+    textarea.output-area {
+      resize: vertical;
+      min-height: 90px;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    .pill.accent {
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      background: var(--accent-dim);
+    }
+
+    .pill.green {
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #6ee7b7;
+      background: var(--green-dim);
+    }
+
+    /* ─── Error Banner ───────────────────────────────────────────── */
+    .error-banner {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: var(--danger-dim);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      color: #fca5a5;
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .error-banner.visible {
+      display: flex;
+    }
+
+    .error-icon {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: rgba(248, 113, 113, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--danger);
+      margin-top: 0.5px;
+    }
+
+    /* ─── Kasiski Right Panel ────────────────────────────────────── */
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .result-tile {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color var(--transition);
+    }
+
+    .result-tile:hover {
+      border-color: var(--border-bright);
+    }
+
+    .result-tile-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .result-tile-value {
+      font-family: var(--mono);
+      font-size: 1.3rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+      word-break: break-all;
+      overflow-wrap: anywhere;
+    }
+
+    .result-tile-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .result-tile.accent-tile {
+      border-color: rgba(56, 189, 248, 0.2);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.07) 0%, var(--surface-2) 100%);
+    }
+
+    .result-tile.accent-tile .result-tile-value {
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* ─── Details / Steps ────────────────────────────────────────── */
+    .details-section {
+      border-top: 1px solid var(--border);
+      margin-top: 4px;
+    }
+
+    .details-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 28px;
+      cursor: pointer;
+      user-select: none;
+      transition: background var(--transition);
+    }
+
+    .details-header:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .details-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .details-chevron {
+      color: var(--text-muted);
+      transition: transform var(--transition);
+    }
+
+    .details-chevron.open {
+      transform: rotate(180deg);
+    }
+
+    .details-body {
+      display: none;
+      padding: 0 28px 24px;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .details-body.open {
+      display: flex;
+    }
+
+    .step-block {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .step-block-title {
+      padding: 10px 14px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-3);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-num-badge {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border-bright);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .step-block-body {
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .step-block-body::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .step-block-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .step-block-body::-webkit-scrollbar-thumb {
+      background: var(--border-bright);
+      border-radius: 4px;
+    }
+
+    /* ─── Footer ─────────────────────────────────────────────────── */
+    .card-footer {
+      padding: 14px 28px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      background: var(--surface-2);
+    }
+
+    /* ─── Divider ─────────────────────────────────────────────────── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 0 -28px;
+    }
+
+    /* ─── Key display in mono ─────────────────────────────────────── */
+    .mono-inline {
+      font-family: var(--mono);
+      font-size: 0.9em;
+    }
+
+    /* ─── Scrollbar global ───────────────────────────────────────── */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--surface);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-bright);
+      border-radius: 6px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ══ Site Header ══ -->
+  <header class="site-header">
+    <div class="site-brand">
+      <div class="brand-eyebrow">
+        <span class="brand-eyebrow-dot"></span>
+        Math Elective · Cryptography
+      </div>
+      <h1 class="brand-title">Vigenère &amp; <span>Kasiski</span> Explorer</h1>
+      <p class="brand-subtitle">
+        Encrypt and decrypt messages using the Vigenère cipher, then crack the key
+        with classic Kasiski frequency analysis — step by step.
+      </p>
+      <div class="brand-badges">
+        <span class="chip accent">Alphabet A–Z · 26 letters</span>
+        <span class="chip purple">Key length ≥ 6</span>
+        <span class="chip">Classical cryptography</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="lang-toggle">
+        <button id="langEn" class="lang-btn active">EN</button>
+        <button id="langTr" class="lang-btn">TR</button>
+      </div>
+      <div class="hint-box" id="helperText">
+        1) Type an English text into "Plaintext".
+        2) Choose a key (min 6 letters, A–Z).
+        3) Click "Encrypt" to produce the ciphertext.
+        4) Use "Run Kasiski attack" on the right panel to estimate the key.
+      </div>
+    </div>
+  </header>
+
+  <!-- ══ Workspace ══ -->
+  <main class="workspace">
+
+    <!-- ── Left Panel: Cipher ── -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-step">
+          <div class="step-number">1</div>
+          <span class="step-label-text">Encrypt / Decrypt</span>
+        </div>
+        <div class="card-title">Vigenère Cipher</div>
+        <p class="card-desc">
+          Enter a plaintext and a key (A–Z only). Non-letter characters are stripped automatically during encryption.
+        </p>
+      </div>
+
+      <div class="card-body">
+        <!-- Plaintext -->
+        <div class="field">
+          <div class="field-label">
+            <span class="field-label-text">Plaintext</span>
+            <span class="field-hint">Non-letters are stripped before processing</span>
+          </div>
+          <textarea id="plaintext" rows="4"
+            placeholder="Type or paste a longer English text here. We will normalize it to A–Z and remove spaces and punctuation for the analysis."></textarea>
+        </div>
+
+        <!-- Key -->
+        <div class="field">
+          <div class="field-label">
+            <span class="field-label-text">Key</span>
+            <span class="field-hint">At least 6 letters, A–Z only</span>
+          </div>
+          <input id="key" type="text" placeholder="Example: CRYPTOG" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <!-- Action buttons -->
+        <div class="btn-row">
+          <button id="encryptBtn" class="btn-primary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            Encrypt
+          </button>
+          <button id="decryptBtn" class="btn-secondary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+            </svg>
+            Decrypt
+          </button>
+          <button id="normalizeBtn" class="btn-ghost btn-sm">
+            Clean → A–Z only
+          </button>
+        </div>
+
+        <!-- Error Banner -->
+        <div class="error-banner" id="errorBanner">
+          <div class="error-icon">!</div>
+          <div><strong>Check your input.</strong> <span id="errorText"></span></div>
+        </div>
+
+        <!-- Ciphertext output -->
+        <div class="field">
+          <div class="field-label">
+            <span class="field-label-text">Ciphertext</span>
+          </div>
+          <textarea id="ciphertext" class="mono output-area" rows="4"
+            placeholder="Encrypted text appears here. You can also paste any Vigenère ciphertext and decrypt it with a known key."></textarea>
+          <div class="pill-row">
+            <span class="pill accent" id="lengthInfo">Length: 0</span>
+            <span class="pill" id="normalizedInfo">Plaintext: 0 letters</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Right Panel: Kasiski ── -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-step">
+          <div class="step-number">2</div>
+          <span class="step-label-text">Kasiski Attack</span>
+        </div>
+        <div class="card-title">Break the Key</div>
+        <p class="card-desc">
+          Paste any Vigenère ciphertext or pull it from the left panel. The analysis finds repeated sequences to
+          estimate the key length, then recovers each key letter via frequency analysis.
+        </p>
+      </div>
+
+      <div class="card-body">
+        <!-- Analysis ciphertext input -->
+        <div class="field">
+          <div class="field-label">
+            <span class="field-label-text">Ciphertext for analysis</span>
+            <span class="field-hint">Edit manually if needed</span>
+          </div>
+          <textarea id="analysisCipher" class="mono" rows="4"
+            placeholder="Click 'Use current ciphertext' or paste any Vigenère ciphertext (A–Z only)."></textarea>
+        </div>
+
+        <!-- Control buttons -->
+        <div class="btn-row">
+          <button id="runKasiskiBtn" class="btn-primary btn-sm">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.35-4.35" />
+            </svg>
+            Run Kasiski attack
+          </button>
+          <button id="useCurrentBtn" class="btn-secondary btn-sm">
+            ← Use current ciphertext
+          </button>
+        </div>
+
+        <!-- Results grid -->
+        <div class="result-grid">
+          <div class="result-tile accent-tile">
+            <div class="result-tile-label">Estimated key length</div>
+            <div class="result-tile-value" id="estimatedLength">–</div>
+            <div class="result-tile-sub" id="lengthCandidatesSub">candidates: –</div>
+          </div>
+          <div class="result-tile accent-tile">
+            <div class="result-tile-label">Recovered key</div>
+            <div class="result-tile-value" id="recoveredKey">–</div>
+            <div class="result-tile-sub">chi² frequency analysis</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Details accordion -->
+      <div class="details-section" id="detailsSection">
+        <div class="details-header" id="detailsToggle">
+          <div class="details-header-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+              <polyline points="10 9 9 9 8 9" />
+            </svg>
+            Detailed analysis steps
+          </div>
+          <svg class="details-chevron" id="detailsChevron" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </div>
+
+        <div class="details-body" id="detailsBody">
+          <div class="step-block">
+            <div class="step-block-title">
+              <span class="step-num-badge">1</span>
+              Normalization
+            </div>
+            <div class="step-block-body" id="step1Body">Waiting for ciphertext…</div>
+          </div>
+
+          <div class="step-block">
+            <div class="step-block-title">
+              <span class="step-num-badge">2</span>
+              Repeated trigrams &amp; distances
+            </div>
+            <div class="step-block-body" id="step2Body"></div>
+          </div>
+
+          <div class="step-block">
+            <div class="step-block-title">
+              <span class="step-num-badge">3</span>
+              GCDs of distances → key length candidates
+            </div>
+            <div class="step-block-body" id="step3Body"></div>
+          </div>
+
+          <div class="step-block">
+            <div class="step-block-title">
+              <span class="step-num-badge">4</span>
+              Frequency analysis per column
+            </div>
+            <div class="step-block-body" id="step4Body"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-footer">
+        Uses the 26-letter English alphabet and standard Vigenère / Kasiski methods —
+        suitable for an "Introduction to Cryptography" assignment.
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ══ JavaScript (unchanged logic) ══ -->
+  <script>
+    const A_CODE = "A".charCodeAt(0);
+    const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const ALPHABET_SIZE = 26;
+
+    function normalizeLetters(text) {
+      return text.toUpperCase().replace(/[^A-Z]/g, "");
+    }
+
+    function isValidKey(key) {
+      const norm = normalizeLetters(key);
+      return norm.length >= 6 && norm === key.toUpperCase();
+    }
+
+    function vigenereTransform(text, key, mode) {
+      const normText = normalizeLetters(text);
+      const normKey = normalizeLetters(key);
+      if (!normText || !normKey) return "";
+      let result = "";
+      for (let i = 0; i < normText.length; i++) {
+        const p = normText.charCodeAt(i) - A_CODE;
+        const k = normKey.charCodeAt(i % normKey.length) - A_CODE;
+        let c;
+        if (mode === "encrypt") {
+          c = (p + k) % ALPHABET_SIZE;
+        } else {
+          c = (p - k + ALPHABET_SIZE) % ALPHABET_SIZE;
+        }
+        result += String.fromCharCode(A_CODE + c);
+      }
+      return result;
+    }
+
+    function gcd(a, b) {
+      while (b !== 0) { const t = b; b = a % b; a = t; }
+      return a;
+    }
+
+    function gcdArray(numbers) {
+      if (numbers.length === 0) return 0;
+      let g = numbers[0];
+      for (let i = 1; i < numbers.length; i++) g = gcd(g, numbers[i]);
+      return g;
+    }
+
+    function indexOfCoincidence(letters) {
+      const n = letters.length;
+      if (n <= 1) return 0;
+      const counts = {};
+      for (const ch of letters) counts[ch] = (counts[ch] || 0) + 1;
+      let sum = 0;
+      Object.values(counts).forEach(f => { sum += f * (f - 1); });
+      return sum / (n * (n - 1));
+    }
+
+    function englishWordScore(plain) {
+      const text = plain.toUpperCase();
+      if (!text.length) return 0;
+      const commonWords = [
+        "THE", "AND", "OF", "TO", "IN", "THAT", "IS", "FOR", "WITH", "AS", "ON", "THIS",
+        "ARE", "BE", "BY", "OR", "FROM", "AT", "AN", "IT", "NOT", "HAVE", "HAS", "BUT",
+        "ALSO", "WHICH", "CAN", "ENCRYPTION", "CRYPTOGRAPHY", "CIPHER", "KEY", "MESSAGE", "ATTACK"
+      ];
+      let score = 0;
+      for (const word of commonWords) {
+        let idx = text.indexOf(word);
+        while (idx !== -1) { score += word.length; idx = text.indexOf(word, idx + 1); }
+      }
+      return score;
+    }
+
+    function scorePlaintextChi2(plain) {
+      const norm = normalizeLetters(plain);
+      if (!norm.length) return Infinity;
+      const englishFreq = englishFrequencies();
+      const counts = {};
+      ALPHABET.split("").forEach(ch => (counts[ch] = 0));
+      for (const ch of norm) counts[ch] = (counts[ch] || 0) + 1;
+      let chi2 = 0;
+      for (let i = 0; i < ALPHABET_SIZE; i++) {
+        const letter = ALPHABET[i];
+        const observed = counts[letter];
+        const expected = norm.length * englishFreq[letter];
+        if (expected > 0) chi2 += ((observed - expected) ** 2) / expected;
+      }
+      return chi2;
+    }
+
+    function englishFrequencies() {
+      return {
+        A: 0.08167, B: 0.01492, C: 0.02782, D: 0.04253, E: 0.12702, F: 0.02228,
+        G: 0.02015, H: 0.06094, I: 0.06966, J: 0.00153, K: 0.00772, L: 0.04025,
+        M: 0.02406, N: 0.06749, O: 0.07507, P: 0.01929, Q: 0.00095, R: 0.05987,
+        S: 0.06327, T: 0.09056, U: 0.02758, V: 0.00978, W: 0.02360, X: 0.00150,
+        Y: 0.01974, Z: 0.00074
+      };
+    }
+
+    function kasiskiAnalysis(ciphertext, options = {}) {
+      const minLen = options.minLength || 3;
+      const maxLen = options.maxLength || 5;
+      const norm = normalizeLetters(ciphertext);
+
+      const step1Body = [];
+      step1Body.push(
+        "Original length: " + ciphertext.length +
+        " characters, normalized length: " + norm.length + " letters (A–Z only)."
+      );
+
+      const distances = [];
+      const repeatInfo = [];
+
+      for (let size = minLen; size <= maxLen; size++) {
+        const seen = new Map();
+        for (let i = 0; i + size <= norm.length; i++) {
+          const gram = norm.slice(i, i + size);
+          if (!seen.has(gram)) seen.set(gram, []);
+          seen.get(gram).push(i);
+        }
+        for (const [gram, positions] of seen.entries()) {
+          if (positions.length >= 2) {
+            const gramDistances = [];
+            for (let i = 1; i < positions.length; i++) {
+              const d = positions[i] - positions[i - 1];
+              distances.push(d);
+              gramDistances.push(d);
+            }
+            repeatInfo.push({ gram, size, positions, distances: gramDistances });
+          }
+        }
+      }
+
+      const gcdValue = gcdArray(distances);
+      const factorScores = {};
+      for (let f = 2; f <= 16; f++) factorScores[f] = 0;
+      distances.forEach(d => {
+        for (let f = 2; f <= 16; f++) { if (d % f === 0) factorScores[f] += 1; }
+      });
+
+      const candidateList = Object.entries(factorScores)
+        .filter(([, score]) => score > 0)
+        .sort((a, b) => b[1] - a[1] || parseInt(a[0], 10) - parseInt(b[0], 10))
+        .map(([k]) => parseInt(k, 10));
+
+      const step2Body = [];
+      if (repeatInfo.length === 0) {
+        step2Body.push("No repeated trigrams or longer sequences were found. Kasiski analysis cannot estimate a key length from this ciphertext.");
+      } else {
+        repeatInfo
+          .sort((a, b) => b.size - a.size || b.positions.length - a.positions.length)
+          .slice(0, 12)
+          .forEach(item => {
+            step2Body.push(
+              item.gram + " (len " + item.size + ") at positions: [" +
+              item.positions.join(", ") + "], distances: [" + item.distances.join(", ") + "]"
+            );
+          });
+      }
+
+      const englishFreq = englishFrequencies();
+      const targetIC = 0.065;
+      const icScores = {};
+
+      candidateList.forEach(keyLen => {
+        const columns = Array.from({ length: keyLen }, () => []);
+        for (let i = 0; i < norm.length; i++) columns[i % keyLen].push(norm[i]);
+        const ics = columns.filter(col => col.length > 0).map(col => indexOfCoincidence(col.join("")));
+        const avgIc = ics.length === 0 ? 0 : ics.reduce((a, b) => a + b, 0) / ics.length;
+        icScores[keyLen] = avgIc;
+      });
+
+      const step3Body = [];
+      if (distances.length === 0) {
+        step3Body.push("No distances → no GCDs → no key length candidates from Kasiski alone.");
+      } else {
+        step3Body.push("All distances between repeats: [" + distances.join(", ") + "]");
+        step3Body.push("GCD of all distances (classical Kasiski hint): " + (gcdValue || "0 (undefined)"));
+        step3Body.push("");
+        step3Body.push("Factor scores (for lengths 2–16):");
+        Object.keys(factorScores).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).forEach(k => {
+          step3Body.push("  length " + k + " → score " + factorScores[k]);
+        });
+        if (candidateList.length > 0) {
+          step3Body.push("");
+          step3Body.push("Index of Coincidence (IC) per candidate length:");
+          Object.keys(icScores).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).forEach(k => {
+            step3Body.push(
+              "  length " + k + " → average IC ≈ " + (icScores[k] || 0).toFixed(4) +
+              " (target for English ≈ " + targetIC.toFixed(3) + ")"
+            );
+          });
+        }
+        step3Body.push("Key length candidates (highest factor scores): " +
+          (candidateList.length ? candidateList.join(", ") : "none"));
+      }
+
+      let bestKey = "";
+      let bestKeyLength = 0;
+      let bestPlainScore = Infinity;
+      let bestWordScore = -1;
+      const step4Body = [];
+
+      if (candidateList.length === 0 || norm.length === 0) {
+        step4Body.push("No key length candidates or empty ciphertext → frequency analysis skipped.");
+      } else {
+        const orderedByIC = candidateList.slice().sort((a, b) => (icScores[b] || 0) - (icScores[a] || 0));
+        let chosenLen = orderedByIC[0];
+        orderedByIC.forEach(len => {
+          if (len && chosenLen && len < chosenLen && chosenLen % len === 0 &&
+            Math.abs((icScores[len] || 0) - (icScores[chosenLen] || 0)) < 0.005) {
+            chosenLen = len;
+          }
+        });
+
+        orderedByIC.forEach((keyLen) => {
+          const columns = Array.from({ length: keyLen }, () => []);
+          for (let i = 0; i < norm.length; i++) columns[i % keyLen].push(norm[i]);
+
+          const recovered = [];
+          step4Body.push(
+            "Assuming key length = " + keyLen + " (IC ≈ " + (icScores[keyLen] || 0).toFixed(4) +
+            "): splitting ciphertext into " + keyLen + " columns."
+          );
+
+          columns.forEach((colLetters, idx) => {
+            if (colLetters.length === 0) { recovered.push("A"); return; }
+            const counts = {};
+            ALPHABET.split("").forEach(ch => (counts[ch] = 0));
+            colLetters.forEach(ch => { counts[ch] = (counts[ch] || 0) + 1; });
+
+            let bestShift = 0;
+            let bestScore = Infinity;
+            for (let shift = 0; shift < ALPHABET_SIZE; shift++) {
+              let chi2 = 0;
+              for (let i = 0; i < ALPHABET_SIZE; i++) {
+                const cipherLetter = ALPHABET[(i + shift) % ALPHABET_SIZE];
+                const observed = counts[cipherLetter];
+                const expected = colLetters.length * englishFreq[ALPHABET[i]];
+                if (expected > 0) chi2 += ((observed - expected) ** 2) / expected;
+              }
+              if (chi2 < bestScore) { bestScore = chi2; bestShift = shift; }
+            }
+            const keyLetter = ALPHABET[bestShift];
+            recovered.push(keyLetter);
+            step4Body.push(
+              "  Column " + (idx + 1) + " (positions " + idx + ", " + (idx + keyLen) +
+              ", …): best key letter = " + keyLetter + " (shift " + bestShift + ", chi² ≈ " + bestScore.toFixed(2) + ")"
+            );
+          });
+
+          const keyGuess = recovered.join("");
+          const decryptedGuess = vigenereTransform(norm, keyGuess, "decrypt");
+          const globalScore = scorePlaintextChi2(decryptedGuess);
+          const wordScore = englishWordScore(decryptedGuess);
+          step4Body.push(
+            "  → Recovered key for length " + keyLen + ": " + keyGuess +
+            " (global chi² ≈ " + globalScore.toFixed(2) + ", word score ≈ " + wordScore.toFixed(1) + ")"
+          );
+
+          if (wordScore > bestWordScore + 1 ||
+            (Math.abs(wordScore - bestWordScore) <= 1 && globalScore < bestPlainScore) ||
+            (keyLen === chosenLen && bestKey === "")) {
+            bestKey = keyGuess;
+            bestKeyLength = keyLen;
+            bestPlainScore = globalScore;
+            bestWordScore = wordScore;
+          }
+        });
+      }
+
+      const summary = {
+        normalizedCipher: norm,
+        distances,
+        gcdValue,
+        keyLengthCandidates: candidateList,
+        bestKey,
+        bestKeyLength
+      };
+
+      const stepsText = {
+        step1: step1Body.join("\n"),
+        step2: step2Body.join("\n") || "No repeated sequences found.",
+        step3: step3Body.join("\n"),
+        step4: step4Body.join("\n")
+      };
+
+      return { summary, stepsText };
+    }
+
+    /* ── UI helpers ── */
+    function showError(message) {
+      const banner = document.getElementById("errorBanner");
+      document.getElementById("errorText").textContent = " " + message;
+      banner.classList.add("visible");
+    }
+
+    function clearError() {
+      document.getElementById("errorBanner").classList.remove("visible");
+    }
+
+    function updateLengthBadges(plain, cipher) {
+      const normPlain = normalizeLetters(plain);
+      document.getElementById("lengthInfo").textContent = "Length: " + cipher.length;
+      document.getElementById("normalizedInfo").textContent = "Plaintext: " + normPlain.length + " letters";
+    }
+
+    /* ── Cipher controls ── */
+    function wireCipherControls() {
+      const plaintextEl = document.getElementById("plaintext");
+      const keyEl = document.getElementById("key");
+      const ciphertextEl = document.getElementById("ciphertext");
+
+      document.getElementById("encryptBtn").addEventListener("click", () => {
+        clearError();
+        const plain = plaintextEl.value;
+        const key = keyEl.value;
+        if (!plain.trim()) { showError("Please enter a plaintext."); return; }
+        if (!isValidKey(key)) { showError("Key must contain only A–Z and be at least 6 letters long."); return; }
+        const cipher = vigenereTransform(plain, key, "encrypt");
+        ciphertextEl.value = cipher;
+        document.getElementById("analysisCipher").value = cipher;
+        updateLengthBadges(plain, cipher);
+      });
+
+      document.getElementById("decryptBtn").addEventListener("click", () => {
+        clearError();
+        const cipher = ciphertextEl.value || "";
+        const key = keyEl.value;
+        if (!cipher.trim()) { showError("There is no ciphertext to decrypt. Encrypt something first."); return; }
+        if (!isValidKey(key)) { showError("Key must contain only A–Z and be at least 6 letters long."); return; }
+        const plain = vigenereTransform(cipher, key, "decrypt");
+        plaintextEl.value = plain;
+        updateLengthBadges(plain, cipher);
+      });
+
+      document.getElementById("normalizeBtn").addEventListener("click", () => {
+        clearError();
+        const norm = normalizeLetters(plaintextEl.value);
+        plaintextEl.value = norm;
+        updateLengthBadges(norm, ciphertextEl.value || "");
+      });
+
+      plaintextEl.addEventListener("input", () => {
+        updateLengthBadges(plaintextEl.value, ciphertextEl.value || "");
+      });
+    }
+
+    /* ── Analysis controls ── */
+    function wireAnalysisControls() {
+      const analysisCipherEl = document.getElementById("analysisCipher");
+
+      document.getElementById("useCurrentBtn").addEventListener("click", () => {
+        const cipher = document.getElementById("ciphertext").value || "";
+        if (!cipher.trim()) { showError("There is no ciphertext yet. Encrypt some text first."); return; }
+        clearError();
+        analysisCipherEl.value = cipher;
+      });
+
+      document.getElementById("runKasiskiBtn").addEventListener("click", () => {
+        clearError();
+        const cipher = analysisCipherEl.value;
+        const norm = normalizeLetters(cipher);
+        if (norm.length < 30) {
+          showError("Kasiski analysis works best on longer ciphertexts. Use at least ~30–40 letters.");
+        }
+        const { summary, stepsText } = kasiskiAnalysis(cipher);
+        renderKasiskiResult(summary, stepsText);
+      });
+    }
+
+    function renderKasiskiResult(summary, stepsText) {
+      if (summary.keyLengthCandidates.length === 0) {
+        document.getElementById("estimatedLength").textContent = "–";
+        document.getElementById("lengthCandidatesSub").textContent = "candidates: –";
+      } else {
+        document.getElementById("estimatedLength").textContent =
+          summary.bestKeyLength || summary.keyLengthCandidates[0];
+        document.getElementById("lengthCandidatesSub").textContent =
+          "candidates: " + summary.keyLengthCandidates.join(", ");
+      }
+      document.getElementById("recoveredKey").textContent = summary.bestKey || "–";
+
+      document.getElementById("step1Body").textContent = stepsText.step1;
+      document.getElementById("step2Body").textContent = stepsText.step2;
+      document.getElementById("step3Body").textContent = stepsText.step3;
+      document.getElementById("step4Body").textContent = stepsText.step4;
+    }
+
+    /* ── Details accordion ── */
+    function wireDetails() {
+      const toggle = document.getElementById("detailsToggle");
+      const body = document.getElementById("detailsBody");
+      const chevron = document.getElementById("detailsChevron");
+
+      toggle.addEventListener("click", () => {
+        const open = body.classList.toggle("open");
+        chevron.classList.toggle("open", open);
+      });
+    }
+
+    /* ── Language helper ── */
+    function wireLanguageHelper() {
+      const langEn = document.getElementById("langEn");
+      const langTr = document.getElementById("langTr");
+      const helper = document.getElementById("helperText");
+      if (!langEn || !langTr || !helper) return;
+
+      const textEn = '1) Type an English text into \u201cPlaintext\u201d. 2) Choose a key (min 6 letters, A\u2013Z). 3) Click \u201cEncrypt\u201d to get the ciphertext. 4) Use \u201cRun Kasiski attack\u201d on the right to estimate the key.';
+      const textTr = '1) \u201cPlaintext\u201d alan\u0131na uzun bir \u0130ngilizce metin yaz veya yap\u0131\u015ft\u0131r. 2) Sadece harflerden olu\u015fan, en az 6 harfli bir anahtar gir. 3) \u201cEncrypt\u201de bas; \u00fcretilen \u015fifreli metin a\u015fa\u011f\u0131da g\u00f6r\u00fcnecek. 4) Sa\u011f tarafta \u201cUse current ciphertext\u201d ve sonra \u201cRun Kasiski attack\u201de basarak anahtar uzunlu\u011funu ve anahtar tahminini g\u00f6rebilirsin.';
+
+      langEn.addEventListener("click", () => {
+        langEn.classList.add("active"); langTr.classList.remove("active");
+        helper.textContent = textEn;
+      });
+      langTr.addEventListener("click", () => {
+        langTr.classList.add("active"); langEn.classList.remove("active");
+        helper.textContent = textTr;
+      });
+    }
+
+    function init() {
+      wireCipherControls();
+      wireAnalysisControls();
+      wireDetails();
+      wireLanguageHelper();
+      updateLengthBadges("", "");
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  </script>
+</body>
+
+</html>
